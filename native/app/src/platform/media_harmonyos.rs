@@ -5,10 +5,16 @@ use super::{
 };
 use haiku_audio::ohos_output::{AudioSystemEvent, set_system_event_handler};
 use haiku_playback::{Command, Status};
-use std::ffi::{CString, c_char, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::ptr;
-use std::sync::{Mutex, Once};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, Once, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+const BUNDLE_NAME: &CStr = c"cc.zsakvo.haiku";
+const BG_AUDIO_START_EVENT: &CStr = c"cc.zsakvo.haiku.event.BG_AUDIO_START";
+const BG_AUDIO_STOP_EVENT: &CStr = c"cc.zsakvo.haiku.event.BG_AUDIO_STOP";
+const RTLD_LAZY: c_int = 1;
 
 const SESSION_TYPE_AUDIO: i32 = 0;
 
@@ -125,6 +131,90 @@ unsafe extern "C" {
     fn OH_WindowManager_SetWindowKeepScreenOn(window_id: i32, is_keep_screen_on: bool) -> i32;
 }
 
+unsafe extern "C" {
+    fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void;
+    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+}
+
+#[repr(C)]
+struct CommonEventPublishInfo {
+    _private: [u8; 0],
+}
+
+type CreatePublishInfoFn = unsafe extern "C" fn(ordered: bool) -> *mut CommonEventPublishInfo;
+type SetPublishInfoBundleNameFn =
+    unsafe extern "C" fn(info: *mut CommonEventPublishInfo, bundle_name: *const c_char) -> i32;
+type PublishWithInfoFn =
+    unsafe extern "C" fn(event: *const c_char, info: *const CommonEventPublishInfo) -> i32;
+type DestroyPublishInfoFn = unsafe extern "C" fn(info: *mut CommonEventPublishInfo);
+
+struct CommonEventApi {
+    create_publish_info: CreatePublishInfoFn,
+    set_bundle_name: SetPublishInfoBundleNameFn,
+    publish_with_info: PublishWithInfoFn,
+    destroy_publish_info: DestroyPublishInfoFn,
+}
+
+static COMMON_EVENT_API: OnceLock<Option<CommonEventApi>> = OnceLock::new();
+static BG_AUDIO_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+fn common_event_api() -> Option<&'static CommonEventApi> {
+    // OpenHarmony C NDK 仅在 API 18+ 暴露 CommonEvent 发布接口，通过动态加载避免旧系统链接失败。
+    COMMON_EVENT_API
+        .get_or_init(|| unsafe {
+            let lib = dlopen(c"libohcommonevent.so".as_ptr(), RTLD_LAZY);
+            if lib.is_null() {
+                return None;
+            }
+            let create = dlsym(lib, c"OH_CommonEvent_CreatePublishInfo".as_ptr());
+            let set_bundle = dlsym(lib, c"OH_CommonEvent_SetPublishInfoBundleName".as_ptr());
+            let publish = dlsym(lib, c"OH_CommonEvent_PublishWithInfo".as_ptr());
+            let destroy = dlsym(lib, c"OH_CommonEvent_DestroyPublishInfo".as_ptr());
+            if create.is_null() || set_bundle.is_null() || publish.is_null() || destroy.is_null() {
+                return None;
+            }
+            Some(CommonEventApi {
+                create_publish_info: std::mem::transmute::<*mut c_void, CreatePublishInfoFn>(create),
+                set_bundle_name: std::mem::transmute::<*mut c_void, SetPublishInfoBundleNameFn>(
+                    set_bundle,
+                ),
+                publish_with_info: std::mem::transmute::<*mut c_void, PublishWithInfoFn>(publish),
+                destroy_publish_info: std::mem::transmute::<*mut c_void, DestroyPublishInfoFn>(
+                    destroy,
+                ),
+            })
+        })
+        .as_ref()
+}
+
+fn set_background_audio_running(active: bool) {
+    if BG_AUDIO_REQUESTED.swap(active, Ordering::Relaxed) == active {
+        return;
+    }
+    let Some(api) = common_event_api() else {
+        log::warn!("HarmonyOS CommonEvent publish API unavailable");
+        return;
+    };
+    let event = if active {
+        BG_AUDIO_START_EVENT
+    } else {
+        BG_AUDIO_STOP_EVENT
+    };
+    unsafe {
+        let info = (api.create_publish_info)(false);
+        if info.is_null() {
+            log::warn!("HarmonyOS CommonEvent CreatePublishInfo failed");
+            return;
+        }
+        let _ = (api.set_bundle_name)(info, BUNDLE_NAME.as_ptr());
+        let rc = (api.publish_with_info)(event.as_ptr(), info);
+        (api.destroy_publish_info)(info);
+        if rc != 0 {
+            log::warn!("HarmonyOS CommonEvent publish({active}) failed: {rc}");
+        }
+    }
+}
+
 struct SessionSlot {
     handle: *mut OH_AVSession,
     active: bool,
@@ -237,6 +327,8 @@ pub(super) fn update(snapshot: Option<Snapshot>) {
                 }
             }
         }
+        drop(guard);
+        set_background_audio_running(false);
         return;
     };
 
@@ -308,6 +400,8 @@ pub(super) fn update(snapshot: Option<Snapshot>) {
             }
         }
     }
+    drop(guard);
+    set_background_audio_running(matches!(status, Status::Playing | Status::Loading));
 }
 
 pub(super) fn clear() {
@@ -319,4 +413,5 @@ pub(super) fn clear() {
             let _ = OH_AVSession_Destroy(session.handle);
         }
     }
+    set_background_audio_running(false);
 }

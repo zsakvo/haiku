@@ -38,6 +38,9 @@
         "name": "ohos.permission.KEEP_BACKGROUND_RUNNING"
       }
     ],
+    "backgroundModes": [
+      "audioPlayback"
+    ],
     "dependencies": {
       "@haiku/harmonyos-host": "file:harmonyos/haiku-host"
     },
