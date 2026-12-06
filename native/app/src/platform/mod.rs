@@ -2,7 +2,7 @@
 pub fn initialize() {
     #[cfg(target_os = "macos")]
     haiku_macos::lifecycle::install_async();
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", not(target_env = "ohos")))]
     {
         gtk_controls::hide_system_window_controls();
         // Naming the constructor keeps its object file in the link. `GDK_BACKEND` stays set:
@@ -22,7 +22,7 @@ pub fn initialize() {
 /// lyrics could not stay on top: in a Wayland session with XWayland the app runs on X11,
 /// where `gtk_overlay` makes it so. Set before `main` (GTK reads it when it starts);
 /// `HAIKU_WAYLAND=1`, or an explicit `GDK_BACKEND`, keeps the session's backend.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
 mod xwayland {
     use std::{env::var_os, sync::atomic::{AtomicBool, Ordering}};
     pub(super) static FORCED: AtomicBool = AtomicBool::new(false);
@@ -42,17 +42,19 @@ mod xwayland {
     pub(super) static PREFER_X11: extern "C" fn() = prefer_x11;
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
 mod gtk_controls;
 
-#[cfg(any(target_os = "macos", target_os = "android", target_os = "ios"))]
+#[cfg(any(target_os = "macos", target_os = "android", target_os = "ios", target_env = "ohos"))]
 mod media_session;
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
 mod media_mobile;
 #[cfg(target_os = "android")]
 mod media_android;
 #[cfg(target_os = "ios")]
 mod media_ios;
+#[cfg(target_env = "ohos")]
+mod media_harmonyos;
 #[cfg(target_os = "macos")]
 mod media;
 #[cfg(target_os = "macos")]
@@ -61,9 +63,9 @@ mod menubar;
 mod desktop_lyrics;
 #[cfg(target_os = "macos")]
 mod app_icon;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[cfg(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "windows"))]
 mod desktop_lyrics_window;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
 mod gtk_overlay;
 pub(crate) fn initialize_media(
     bridge: std::rc::Rc<crate::core::CoreBridge>,
@@ -75,9 +77,9 @@ pub(crate) fn initialize_media(
         app_icon::initialize(bridge.clone());
         media::initialize(bridge, settings, native);
     }
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[cfg(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "windows"))]
     desktop_lyrics_window::initialize(bridge, settings, native);
-    #[cfg(any(target_os = "android", target_os = "ios"))]
+    #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
     if native { media_mobile::initialize(&bridge); }
     #[cfg(target_os = "ios")]
     {
@@ -94,14 +96,30 @@ pub(crate) fn initialize_media(
             });
         });
     }
+    #[cfg(target_env = "ohos")]
+    {
+        let _ = settings;
+        if native {
+            use nsh_core::prelude::*;
+            media_harmonyos::install_audio_events();
+            effect(move || {
+                let active = bridge.settings.get().prevent_screen_sleep_on_player
+                    && bridge.state.get().status == haiku_playback::Status::Playing
+                    && lifecycle() != nsh_core::platform::Lifecycle::Background;
+                media_harmonyos::set_keep_screen_on(active);
+            });
+        }
+    }
     #[cfg(target_os = "android")]
     let _ = (bridge, settings, native);
 }
 pub(crate) fn clear_media() {
     #[cfg(target_os = "macos")]
     {haiku_macos::system::shutdown_async();haiku_macos::desktop_lyrics_api::hide();}
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[cfg(any(all(target_os = "linux", not(target_env = "ohos")), target_os = "windows"))]
     desktop_lyrics_window::hide();
+    #[cfg(target_env = "ohos")]
+    media_harmonyos::clear();
 }
 
 /// Install the Core durability barrier even when no media session has ever existed.

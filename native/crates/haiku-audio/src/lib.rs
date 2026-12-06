@@ -2,6 +2,8 @@
 pub mod effects;
 pub mod loudness;
 pub mod media_cache;
+#[cfg(target_env = "ohos")]
+pub mod ohos_output;
 pub mod playback;
 pub mod player;
 

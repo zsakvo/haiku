@@ -4,23 +4,23 @@ use crate::{
     settings::SettingsService,
 };
 use futures::future::BoxFuture;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
 use haiku_asr::{
     postprocess::render_enhanced_lrc,
     supervisor::JobUpdate,
 };
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
 use haiku_audio::player::AudioSourceHandle;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
 use haiku_lyrics::{LyricLine, service::AiLyricsState};
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
 use std::path::PathBuf;
 use haiku_lyrics::{
     providers::{Candidate, Query, Text},
     service::{Options, Origin},
 };
 use haiku_model::Track;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
 use haiku_playback::RealAudio;
 use nsh_core::{
     JsonValue,
@@ -33,7 +33,7 @@ use std::{
     rc::Rc,
     sync::Arc,
 };
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
 use tokio::sync::watch;
 
 pub(crate) struct Sources(pub Arc<haiku_plugins::Host>);
@@ -98,7 +98,7 @@ pub(crate) fn options(b: &CoreBridge) -> Options {
 
 /// Resolve an [`AudioSourceHandle`] for `track` and stream overlapping PCM chunks through
 /// `haiku-asr-worker`, publishing incremental word-timed lines into `haiku_lyrics::service::Service`.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
 pub(crate) async fn run_ai_lyrics(
     service: Arc<haiku_lyrics::service::Service>,
     asr: Arc<haiku_asr::AsrService>,
@@ -236,7 +236,7 @@ pub(crate) async fn run_ai_lyrics(
     }
 }
 
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
 fn asr_unsupported() -> JsError {
     crate::core::js_error(haiku_model::Error::new(
         haiku_model::ErrorCode::CapabilityUnsupported, "手机不支持离线歌词识别",
@@ -247,11 +247,11 @@ fn asr_unsupported() -> JsError {
 pub(crate) struct LyricsLoader {
     pub(crate) service: Arc<haiku_lyrics::service::Service>,
     origin: Arc<dyn Origin>,
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
     asr: Arc<haiku_asr::AsrService>,
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
     audio: Arc<RealAudio>,
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
     logs: haiku_store::logs::Logs,
 }
 
@@ -260,18 +260,18 @@ impl LyricsLoader {
         Self {
             service: bridge.lyrics.clone(),
             origin: Arc::new(Sources(bridge.source_host.clone())),
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
             asr: bridge.asr.clone(),
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
             audio: bridge.audio.clone(),
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
             logs: bridge.logs.clone(),
         }
     }
 
     pub(crate) async fn load(self, track: Track, options: Options, playback_generation: u64, generation: u64) {
         self.service.load_generation(track.clone(), options.clone(), self.origin, generation).await;
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
         {
             let state = self.service.snapshot();
             if state.generation == generation && state.lyrics.as_ref().is_none_or(|l| !l.synced)
@@ -279,7 +279,7 @@ impl LyricsLoader {
                 run_ai_lyrics(self.service, self.asr, self.audio, self.logs, track, playback_generation, generation, options).await;
             }
         }
-        #[cfg(any(target_os = "android", target_os = "ios"))]
+        #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
         let _ = playback_generation;
     }
 }
@@ -329,7 +329,7 @@ impl LyricsService {
         });
 
         let model_listeners = Listeners::default();
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
         {
             let model_callbacks = model_listeners.clone();
             let mut model_changes = bridge.asr.models().subscribe();
@@ -385,11 +385,11 @@ impl LyricsService {
     }
     /// Current offline ASR model pack status (`notDownloaded` / `downloading` / `ready` / `failed`).
     pub fn asr_model_status(&self) -> JsonValue {
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
         {
             serde_json::to_value(self.bridge.asr.models().status()).unwrap()
         }
-        #[cfg(any(target_os = "android", target_os = "ios"))]
+        #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
         { serde_json::json!({"sensevoice":{"status":"unsupported"},"qwen3":{"status":"unsupported"}}) }
     }
     /// Subscribe to offline ASR model pack download / readiness updates.
@@ -409,7 +409,7 @@ impl LyricsService {
         this: Instance<Self>,
         model_id: String,
     ) -> Result<bool, JsError> {
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
         {
             let model_id = haiku_asr::models::normalize_model_id(&model_id).to_string();
             let (asr, settings) = this.with(|s| (s.bridge.asr.clone(), s.settings.clone()));
@@ -430,12 +430,12 @@ impl LyricsService {
             }
             Ok(ready)
         }
-        #[cfg(any(target_os = "android", target_os = "ios"))]
+        #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
         { let _ = (this, model_id); Err(asr_unsupported()) }
     }
     /// Cancel an in-progress offline ASR model download.
     pub fn cancel_asr_model_download(&self) {
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
         {
             self.bridge.asr.models().cancel_download();
         }
@@ -443,7 +443,7 @@ impl LyricsService {
     /// Stop worker and delete one local ASR model (`"sensevoice"` or `"qwen3"`).
     /// Falls back to another installed model if available; otherwise disables auto generation.
     pub async fn delete_asr_models(this: Instance<Self>, model_id: String) -> Result<(), JsError> {
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
         {
             let model_id = haiku_asr::models::normalize_model_id(&model_id).to_string();
             let (asr, settings, active_model) = this.with(|s| {
@@ -482,12 +482,12 @@ impl LyricsService {
             }
             Ok(())
         }
-        #[cfg(any(target_os = "android", target_os = "ios"))]
+        #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
         { let _ = (this, model_id); Err(asr_unsupported()) }
     }
     /// Manually trigger local streaming word-level lyric generation for the current track.
     pub async fn generate_local(this: Instance<Self>) -> Result<(), JsError> {
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
         {
             let (service, asr, audio, logs, o, playback_gen) = this.with(|s| {
                 (
@@ -524,7 +524,7 @@ impl LyricsService {
             .map_err(|e| JsError::Error(e.to_string()))?;
             Ok(())
         }
-        #[cfg(any(target_os = "android", target_os = "ios"))]
+        #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
         { let _ = this; Err(asr_unsupported()) }
     }
     /// Search {title,artist,album?,durationSec}; provider IDs optionally narrow enabled sources.

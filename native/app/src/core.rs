@@ -60,9 +60,9 @@ unsafe impl Trace for Listeners {
 }
 
 fn app_data_root(sandbox: Option<std::path::PathBuf>) -> std::path::PathBuf {
-    #[cfg(any(target_os = "android", target_os = "ios"))]
+    #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
     { sandbox.expect("NSH supplies the mobile app's data directory") }
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
     { let _ = sandbox; haiku_store::data_root() }
 }
 
@@ -98,7 +98,7 @@ pub(crate) struct ActiveAudiobook {
 /// Engine-thread adapter; its position/buffer signals are for Rust components only.
 pub struct CoreBridge {
     pub(crate) lyrics: Arc<haiku_lyrics::service::Service>,
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
     pub(crate) asr: Arc<haiku_asr::AsrService>,
     pub(crate) audio: Arc<RealAudio>,
     pub(crate) source_host: Arc<haiku_plugins::Host>,
@@ -213,7 +213,7 @@ impl CoreBridge {
             exit_store.flush()
         });
         crate::platform::install_exit_hook();
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
         let asr_http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(15))
             .build()
@@ -223,7 +223,7 @@ impl CoreBridge {
                 root.path.join("lyrics"),
                 Default::default(),
             )),
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
             asr: haiku_asr::AsrService::new(root.path.join("models/asr"), asr_http),
             audio,
             source_host,
@@ -297,7 +297,7 @@ impl Core {
             .get()
             .unwrap_or_else(|| DataRoot {
                 path: app_data_root(nsh_core::element::data_dir()),
-                sync_secrets: if cfg!(any(test, target_os = "android")) || std::env::var("HAIKU_NO_KEYCHAIN").as_deref() == Ok("1") {
+                sync_secrets: if cfg!(any(test, target_os = "android", target_env = "ohos")) || std::env::var("HAIKU_NO_KEYCHAIN").as_deref() == Ok("1") {
                     Arc::new(haiku_services::sync::MemorySecrets::default())
                 } else {
                     Arc::new(haiku_services::sync::SystemSecrets)

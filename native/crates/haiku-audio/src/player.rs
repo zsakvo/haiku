@@ -35,10 +35,17 @@ use crate::loudness::{LoudnessMeter, LoudnessReport, LoudnessSettings, TrackLoud
 use crate::media_cache;
 use anyhow::{anyhow, Context, Result};
 use futures::StreamExt;
+#[cfg(target_env = "ohos")]
+use crate::ohos_output::{OhosSink as Sink, OhosSource, OutputSlot, new_sink, open_output};
+#[cfg(not(target_env = "ohos"))]
 use rodio::cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+#[cfg(not(target_env = "ohos"))]
 use rodio::cpal::{self, FromSample, SizedSample};
+#[cfg(not(target_env = "ohos"))]
 use rodio::dynamic_mixer::{self, DynamicMixer, DynamicMixerController};
+#[cfg(not(target_env = "ohos"))]
 use rodio::source::{SeekError, Source};
+#[cfg(not(target_env = "ohos"))]
 use rodio::Sink;
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{Decoder, DecoderOptions, CODEC_TYPE_NULL};
@@ -199,7 +206,7 @@ pub enum PlayerCmd {
 /// 回调里绝不做重开——`cpal::Stream` 不是 `Send`，输出必须在播放线程内开关。
 /// 回调只做两件事：置 [`OutputSlot::dead`] 标记（同步可见的真相）、投一条本通知
 /// （只为把原文带过来，供事件/日志显示）。
-enum OutputNotice {
+pub(crate) enum OutputNotice {
     /// `StreamError::DeviceNotAvailable` —— AAudio/CoreAudio 断开了流，必须重开。
     Lost(String),
     /// 其它后端错误：不一定致命，也可能高频。只记日志，不重开（避免重开风暴）。
@@ -561,6 +568,7 @@ fn output_stalled(pos_unchanged_for: Duration, paused: bool, buffering: bool) ->
 /// 不实现契约的代价（真实事故）：流被断开后 `Sink::get_pos()` 定住（它数的是已被消费的
 /// 采样，不是墙上时钟）、没有声音、PCM 环灌满后解码线程背压阻塞，而 `Play` 又会复用
 /// 这条死流 —— 表现为「没声音、进度卡 0、切歌也救不回来，但通知栏进度照走」。
+#[cfg(not(target_env = "ohos"))]
 struct OutputSlot {
     /// cpal 流必须活着，drop 即停止回调。本结构只能在播放线程内持有（`Stream` !Send）。
     _stream: cpal::Stream,
@@ -571,6 +579,7 @@ struct OutputSlot {
     dead: Arc<AtomicBool>,
 }
 
+#[cfg(not(target_env = "ohos"))]
 impl OutputSlot {
     fn is_alive(&self) -> bool {
         !self.dead.load(Ordering::Acquire)
@@ -579,6 +588,7 @@ impl OutputSlot {
 
 /// 打开默认输出设备。**惰性调用**：进程启动时可能还没有可用路由（Android 冷启动、
 /// 桌面无声卡），此时不应让播放线程直接死掉，等到真正要出声时再试。
+#[cfg(not(target_env = "ohos"))]
 fn open_output(notices: &Sender<OutputNotice>) -> Result<OutputSlot, String> {
     let device = cpal::default_host()
         .default_output_device()
@@ -605,6 +615,7 @@ fn open_output(notices: &Sender<OutputNotice>) -> Result<OutputSlot, String> {
 
 /// 候选输出配置：默认配置优先，其后按 cpal 的默认启发式排序，每个再取
 /// 最高 / 44.1kHz / 最低三档采样率（与 rodio 的 `supported_output_formats` 同策略）。
+#[cfg(not(target_env = "ohos"))]
 fn output_config_candidates(
     device: &cpal::Device,
     default_config: cpal::SupportedStreamConfig,
@@ -627,6 +638,7 @@ fn output_config_candidates(
     out
 }
 
+#[cfg(not(target_env = "ohos"))]
 fn open_output_with(
     device: &cpal::Device,
     config: &cpal::SupportedStreamConfig,
@@ -660,6 +672,7 @@ fn open_output_with(
 
 /// 按设备的默认采样格式建流。分派逻辑与 `rodio-0.20` 的 `new_output_stream_with_format`
 /// 一致（同一套 `Sample::from_sample` 转换 + 无数据时填 `EQUILIBRIUM` 静音）。
+#[cfg(not(target_env = "ohos"))]
 fn build_output_stream<E>(
     device: &cpal::Device,
     config: &cpal::SupportedStreamConfig,
@@ -705,6 +718,7 @@ where
     }
 }
 
+#[cfg(not(target_env = "ohos"))]
 fn typed_output_stream<T, E>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
@@ -732,6 +746,7 @@ where
 
 /// 在给定输出上接一条新的播放通道。等价于 `Sink::try_new(&handle)`（后者就是
 /// `new_idle` + 把队列加进同一个混音器），但我们直接持有混音器，故不会失败。
+#[cfg(not(target_env = "ohos"))]
 fn new_sink(slot: &OutputSlot) -> Sink {
     let (sink, queue) = Sink::new_idle();
     slot.mixer.add(queue);
@@ -1622,9 +1637,9 @@ impl SharedStream {
         // 有 cache_key 且缓存可用时：前缀落到 media_cache 的 `.part`（可续传）。
         // 否则匿名临时文件（tempfile 语义，句柄 drop / 进程退出自动回收）。
         let temporary_file = || {
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_env = "ohos"))]
             let file = tempfile::tempfile_in(media_cache::root_path().expect("Core configured the media directory"));
-            #[cfg(not(target_os = "android"))]
+            #[cfg(not(any(target_os = "android", target_env = "ohos")))]
             let file = tempfile::tempfile();
             file.context("创建临时缓存文件失败")
         };
@@ -2485,6 +2500,7 @@ impl Iterator for RingSource {
     }
 }
 
+#[cfg(not(target_env = "ohos"))]
 impl Source for RingSource {
     fn current_frame_len(&self) -> Option<usize> {
         None
@@ -2505,6 +2521,20 @@ impl Source for RingSource {
     /// 自动从新位置起算。冲刷后环短暂为空，音频回调会在 `pop` 上等待解码线程供给新位置采样
     /// （与正常网络欠载时的等待行为一致），即 seek 时的短暂静音。
     fn try_seek(&mut self, pos: Duration) -> Result<(), SeekError> {
+        self.ring.request_seek(pos.as_secs_f64());
+        Ok(())
+    }
+}
+
+#[cfg(target_env = "ohos")]
+impl OhosSource for RingSource {
+    fn channels(&self) -> u16 {
+        self.channels
+    }
+    fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+    fn try_seek(&mut self, pos: Duration) -> Result<(), ()> {
         self.ring.request_seek(pos.as_secs_f64());
         Ok(())
     }

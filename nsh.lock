@@ -8,6 +8,14 @@
       "checksum": "sha256-2ac8746abd111c6656def26d6735191c0462515f8a3a8a13a678f3d6ff53e5f3",
       "dir": "nsh-extra/0.8.1",
       "module": "nsh-extra"
+    },
+    {
+      "name": "nsh-platform-harmonyos",
+      "version": "0.8.0",
+      "source": "crates.io",
+      "checksum": "sha256-87d5462aedcf2b50e01404cb002a275935bbbacc923fbac4af4b217736182aba",
+      "dir": "nsh-platform-harmonyos/0.8.0",
+      "platform": "harmonyos"
     }
   ]
 }

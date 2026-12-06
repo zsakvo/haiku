@@ -1,5 +1,5 @@
 //! App-owned full-window presentation over retained navigation and dock.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
 use crate::{lyrics_view::lyrics_view, player_controls::close_on_dark, presentation};
 use nsh_base::theme;
 use nsh_core::{JsonValue, prelude::*};
@@ -182,13 +182,13 @@ pub enum NowPlayingEvent {
 /// Cover-derived dark background, artwork, metadata and virtual local lyrics.
 #[component]
 pub fn NowPlaying(props: NowPlayingProps, cx: Scope<NowPlayingEvent>) -> impl IntoElement {
-    #[cfg(any(target_os = "android", target_os = "ios"))]
+    #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
     { let _ = (props, cx); view() }
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
     { desktop_player(props, cx) }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
 fn desktop_player(props: NowPlayingProps, cx: Scope<NowPlayingEvent>) -> impl IntoElement {
     let p = presentation::get().expect("Core.open before NowPlaying");
     let open = p.open;

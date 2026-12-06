@@ -1126,13 +1126,13 @@ impl PluginService {
     }
     /// Put any text on the system clipboard natively (see `copy_workspace_prompt`).
     pub async fn copy_text(text: String) -> Result<(), String> {
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
         {
             blocking(move || crate::plugin_workspace::copy_to_clipboard(&text))
                 .await
                 .map_err(|e| e.to_string())?
         }
-        #[cfg(any(target_os = "android", target_os = "ios"))]
+        #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
         match nsh_core::element::set_clipboard(text).await {
             nsh_core::element::ClipboardWrite::Failed => Err("系统拒绝写入剪贴板".into()),
             _ => Ok(()),

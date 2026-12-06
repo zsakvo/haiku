@@ -24,11 +24,11 @@ aes = "=0.9.4"
 aes-gcm = "=0.11.1"
 ctr = "=0.10.1"
 rsa = "=0.10.0-rc.19"
-rand = "=0.10.3"
-sha1 = "=0.11.0"
-sha2 = "=0.11.1"
-regex = "=1.12.2"
+rand = "0.10.3"
+sha1 = "0.11.0"
+sha2 = "0.11.1"
+regex = "1.12.2"
 
 # NSH's QuickJS uses bindgen for targets without bundled declarations.
-[target.'cfg(target_os = "android")'.dependencies]
+[target.'cfg(any(target_os = "android", target_env = "ohos"))'.dependencies]
 rquickjs = { workspace = true, features = ["bindgen"] }

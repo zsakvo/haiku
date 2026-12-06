@@ -33,9 +33,9 @@ mod seek_bar;
 mod progress_ring;
 mod settings;
 mod shortcuts;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
 mod menubar;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
 mod desktop_lyrics;
 mod track_list;
 mod track_source;

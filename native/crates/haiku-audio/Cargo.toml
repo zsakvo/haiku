@@ -14,7 +14,9 @@ futures.workspace = true
 tokio.workspace = true
 reqwest.workspace = true
 tempfile.workspace = true
-rodio.workspace = true
 ebur128.workspace = true
 symphonia.workspace = true
 log.workspace = true
+
+[target.'cfg(not(target_env = "ohos"))'.dependencies]
+rodio.workspace = true

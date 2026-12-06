@@ -15,27 +15,77 @@
       "foreground": "assets/icon/android-foreground.png",
       "background": "#F5E6D5",
       "monochrome": "assets/icon/android-monochrome.png"
+    },
+    "harmonyos": {
+      "foreground": "assets/icon/android-foreground.png",
+      "background": "#F5E6D5"
     }
   },
   "android": {
-    "permissions": ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "POST_NOTIFICATIONS", "WAKE_LOCK"],
-    "libraries": ["android/libs/haiku-media.jar"]
+    "permissions": [
+      "FOREGROUND_SERVICE",
+      "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+      "POST_NOTIFICATIONS",
+      "WAKE_LOCK"
+    ],
+    "libraries": [
+      "android/libs/haiku-media.jar"
+    ]
   },
-  "ios": { "infoPlist": { "UIBackgroundModes": ["audio"] } },
+  "harmonyos": {
+    "permissions": [
+      {
+        "name": "ohos.permission.KEEP_BACKGROUND_RUNNING"
+      }
+    ],
+    "dependencies": {
+      "@haiku/harmonyos-host": "file:harmonyos/haiku-host"
+    },
+    "providers": {
+      "speech": "@haiku/harmonyos-host"
+    }
+  },
+  "ios": {
+    "infoPlist": {
+      "UIBackgroundModes": [
+        "audio"
+      ]
+    }
+  },
   "capabilities": {
-    "network": { "hosts": ["*"] },
-    "webview": { "hosts": ["*"] },
+    "network": {
+      "hosts": [
+        "*"
+      ]
+    },
+    "webview": {
+      "hosts": [
+        "*"
+      ]
+    },
     "statusBar": true,
     "clipboard": true,
     "picker": true,
     "share": true,
-    "fs": { "read": ["${dataDir}/outgoing"] },
+    "fs": {
+      "read": [
+        "${dataDir}/outgoing"
+      ]
+    },
     "speech": true,
     "openUrl": true,
-    "windows": { "overlay": true },
+    "windows": {
+      "overlay": true
+    },
     "application": true
   },
   "dependencies": {
-    "nsh-extra": { "version": "^0.8.1", "features": ["share"] }
+    "nsh-extra": {
+      "version": "^0.8.1",
+      "features": [
+        "share"
+      ]
+    },
+    "nsh-platform-harmonyos": "^0.8.0"
   }
 }

@@ -1,6 +1,7 @@
 import { pixelRatio, platform, token, type ViewStyle } from "nsh";
 
 function supportsBackdropBlur() {
+  if (platform.name === "harmonyos") return true;
   if (platform.os === "android") return Number(platform.version) >= 31;
   if (platform.os !== "web") return platform.os === "ios" || platform.os === "macos";
   const { CSS } = globalThis as { CSS?: { supports(property: string, value: string): boolean } };

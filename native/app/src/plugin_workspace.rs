@@ -235,7 +235,7 @@ pub(crate) fn prompt_of(path: &Path) -> Result<String, String> {
 /// without a UTF-8 `LANG`, `clip` uses the ANSI code page, and `xclip` may be missing.
 /// One handle lives for the whole process, because on X11 the contents are served by
 /// the owning handle and vanish when it is dropped.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
 pub(crate) fn copy_to_clipboard(text: &str) -> Result<(), String> {
     use std::sync::{Mutex, OnceLock};
     static CLIPBOARD: OnceLock<Mutex<Option<arboard::Clipboard>>> = OnceLock::new();

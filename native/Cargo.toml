@@ -9,27 +9,27 @@ quickjs-jit-stdlib = "=0.14.2"
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "time", "macros", "fs", "io-util"] }
 
-serde = { version = "=1.0.229", features = ["derive", "rc"] }
+serde = { version = "1", features = ["derive", "rc"] }
 # KRC 内嵌翻译提取：`[language:<base64>]` 元数据解码（已在依赖树中，显式声明为直接依赖）。
-base64 = "=0.22.1"
+base64 = "0.22"
 
 # 本地歌单权威源：CRDT（MovableList 承载可重排歌单/曲目，import 幂等可交换），
 # 见 docs/spark/2026-07-09-gist-playlist-sync-design.md。
 loro = "=1.13.6"
 # 歌单 id 生成（v4 随机）。
-uuid = { version = "=1.19.0", features = ["v4"] }
+uuid = { version = "1", features = ["v4"] }
 
 # 音频播放引擎：边下边解码、有界内存、带 header 拉流。
-anyhow = "=1.0.100"
-futures = "=0.3.31"
+anyhow = "1"
+futures = "0.3"
 # 带 Referer/UA/Cookie 头拉取音频字节；stream 用于 bytes_stream 边下边解码。
-reqwest = { version = "=0.12.28", default-features = false, features = [
+reqwest = { version = "0.12", default-features = false, features = [
     "rustls-tls",
     "stream",
 ] }
 # 前缀落盘：整首压缩前缀写入匿名临时文件（句柄 drop / 进程退出自动回收），内存不再
 # 常驻整段压缩数据，读取走 pread（见 player.rs SharedStream）。
-tempfile = "=3.24.0"
+tempfile = "3"
 # 纯 Rust 播放后端：只用 rodio 的 cpal 输出 + Source（不用其解码器，自行用 symphonia 解码）。
 rodio = { version = "=0.20.1", default-features = false }
 # 响度均衡：EBU R128 整合响度 + 采样峰值（libebur128 的纯 Rust 移植，与 C 版对拍过）。
@@ -60,7 +60,7 @@ lofty = { version = "=0.24.0", default-features = false }
 chardetng = "=0.1.17"
 encoding_rs = "=0.8.35"
 # 诊断日志（扫描为什么跳过某个文件等）。
-log = "=0.4.29"
+log = "0.4"
 
 # macOS：顶栏歌词组件（NSStatusItem，见 src/menubar.rs）。cocoa/objc 直调 AppKit，
 # dispatch 把安装/更新派发到主队列（AppKit 只能主线程访问）。
@@ -72,7 +72,7 @@ dispatch = "=0.2.0"
 block = "=0.1.6"
 
 
-image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 material-colors = { version = "=0.5.0", features = ["quantize"] }
 haiku-model = { path = "crates/haiku-model" }
 haiku-library = { path = "crates/haiku-library" }

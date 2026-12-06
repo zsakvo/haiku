@@ -3,6 +3,8 @@
 use super::media_android as platform;
 #[cfg(target_os = "ios")]
 use super::media_ios as platform;
+#[cfg(target_env = "ohos")]
+use super::media_harmonyos as platform;
 use super::media_session::{Snapshot, art_key, key, thumbnail, thumbnail_path};
 use crate::core::CoreBridge;
 use futures::future::{BoxFuture, pending};

@@ -662,7 +662,7 @@ fn karaoke_line(
     ))
 }
 /// Virtual lyrics resume following on the first line change after manual scrolling stops.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
 pub(crate) fn lyrics_view(p: Rc<Presentation>) -> impl IntoElement {
     lyric_list(p, false)
 }
@@ -742,7 +742,7 @@ fn lyric_list(p: Rc<Presentation>, mobile: bool) -> impl IntoElement {
             font,
             clock,
             on_seek,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
             presentation: Some(p),
         },
         mobile,
@@ -758,7 +758,7 @@ struct LyricListInputs {
     font: Memo<SharedString>,
     clock: Memo<Clock>,
     on_seek: Rc<dyn Fn(f64, Rc<dyn Fn(Result<(), String>)>)>,
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
     presentation: Option<Rc<Presentation>>,
 }
 
@@ -772,7 +772,7 @@ fn lyric_list_body(inputs: LyricListInputs, mobile: bool) -> impl IntoElement {
         font,
         clock,
         on_seek,
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
         presentation,
     } = inputs;
     let synced = computed(move || lyrics.with(|l| l.synced));
@@ -1115,7 +1115,7 @@ fn lyric_list_body(inputs: LyricListInputs, mobile: bool) -> impl IntoElement {
         }))
         .child(when(move || !use_static.get(), move || {
             let make_row = make_row.clone();
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
             let presentation = presentation.clone();
             virtual_list(
                 move || line_count.get(),
@@ -1163,7 +1163,7 @@ fn lyric_list_body(inputs: LyricListInputs, mobile: bool) -> impl IntoElement {
             })
             .empty({
                 let empty = view();
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
                 let empty = if let Some(p) = presentation.filter(|_| !mobile) {
                     empty.child(desktop_empty(p))
                 } else {
@@ -1245,7 +1245,7 @@ fn lyric_list_body(inputs: LyricListInputs, mobile: bool) -> impl IntoElement {
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
 fn desktop_empty(p: Rc<Presentation>) -> impl IntoElement {
     let loading = p.lyrics_loading;
     let ai_state = p.lyrics_ai_state;
@@ -1725,7 +1725,7 @@ mod tests {
                             font,
                             clock,
                             on_seek: Rc::new(|_, done| done(Ok(()))),
-                            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                            #[cfg(not(any(target_os = "android", target_os = "ios", target_env = "ohos")))]
                             presentation: None,
                         },
                         true,

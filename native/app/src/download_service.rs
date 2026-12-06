@@ -357,9 +357,9 @@ impl Service {
         self.save(&state)
     }
     fn default_directory(&self) -> Result<PathBuf> {
-        #[cfg(any(target_os = "ios", target_os = "android"))]
+        #[cfg(any(target_os = "ios", target_os = "android", target_env = "ohos"))]
         { Ok(self.root.join("Downloads")) }
-        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        #[cfg(not(any(target_os = "ios", target_os = "android", target_env = "ohos")))]
         { Ok(PathBuf::from(std::env::var_os("HOME").ok_or("未找到用户目录")?).join("Music/Haiku")) }
     }
 

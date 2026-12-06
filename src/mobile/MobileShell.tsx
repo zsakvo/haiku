@@ -32,6 +32,7 @@ import { CategoriesPage, CategoryPage } from "./pages/CategoriesPage";
 import { AudiobooksPage } from "./pages/AudiobooksPage";
 import { FavoritesPage, LocalDetailPage } from "./pages/FavoritesPage";
 
+const androidNative = platform.os === "android" && platform.name !== "harmonyos";
 const AwakeView = nativeComponent("haiku.AwakeView", { props: [] });
 const HighRefreshView = nativeComponent("haiku.HighRefreshView", { props: [] });
 
@@ -50,7 +51,7 @@ function MobileTransport(props: {
     }
   });
   return <>
-    <If when={platform.os === "android" && props.keepAwake && player.playing()}><AwakeView class="absolute size-px pointer-events-none" /></If>
+    <If when={androidNative && props.keepAwake && player.playing()}><AwakeView class="absolute size-px pointer-events-none" /></If>
     <If when={!props.hideBar && !props.expanded}><MiniPlayer player={player} lift={props.miniLift} onOpen={() => props.setExpanded(true)} /></If>
     <If when={props.expanded && !!player.current()}>
       <NowPlayingPage player={player} onClose={() => props.setExpanded(false)} onCoveredChange={props.setCovered} />
@@ -461,7 +462,7 @@ export function MobileShell() {
   };
   // Hide the occluded navigation stack while NowPlayingPage covers the screen so hidden Home
   // backdrop blur listeners stop recording and blurring the window behind the lyrics view.
-  return <View class="flex-1 bg-background"><If when={platform.os === "android"}><HighRefreshView class="absolute size-px pointer-events-none" /></If><View class="flex-1" style={{ visibility: playerCovered() ? "hidden" : "visible" }}><NavStack state={stack} class="flex-1">{(route, index) => {
+  return <View class="flex-1 bg-background"><If when={androidNative}><HighRefreshView class="absolute size-px pointer-events-none" /></If><View class="flex-1" style={{ visibility: playerCovered() ? "hidden" : "visible" }}><NavStack state={stack} class="flex-1">{(route, index) => {
     const active = () => index() === stack.routes().length - 1;
     if (route.kind === "setting") return <SettingsScreen {...subContext} route={route} statusBar={statusBar()} />;
     if (route.kind === "detail") return <PlaceholderPage title={route.title} message="当前来源未提供详情" cover={route.cover} statusBar={statusBar()} bottom={subBottom()} back={back} />;
