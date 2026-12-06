@@ -13,6 +13,9 @@ pub struct ProgressRingProps {
     pub track_color: Prop<SharedString>,
     /// Resolved hexadecimal color for the played arc.
     pub progress_color: Prop<SharedString>,
+    /// Pause 60Hz progress redraws while the mini player is hidden behind the full player.
+    #[prop(default = true)]
+    pub active: Prop<bool>,
 }
 
 /// Draws clockwise from twelve o'clock without exporting playback ticks to TSX.
@@ -30,8 +33,13 @@ pub fn ProgressRing(props: ProgressRingProps) -> impl IntoElement {
         let width = props.line_width.get();
         let radius = center - width / 2.;
         let duration = player.duration();
+        let position = if props.active.get() {
+            player.bridge.position.get()
+        } else {
+            player.bridge.position.get_untracked()
+        };
         let fraction = if duration > 0. {
-            (player.bridge.position.get() / duration).clamp(0., 1.) as f32
+            (position / duration).clamp(0., 1.) as f32
         } else {
             0.
         };

@@ -42,19 +42,23 @@ function MobileTransport(props: {
   setCovered: (value: boolean) => void; setVisible: (value: boolean) => void;
 }) {
   const player = createMobilePlayback(props.core, props.queueOpen);
+  const everOpened = signal(false);
   effect(() => {
     const visible = !!player.current();
     props.setVisible(visible);
     if (!visible) {
+      everOpened.set(false);
       props.setCovered(false);
       props.setExpanded(false);
+    } else if (props.expanded) {
+      everOpened.set(true);
     }
   });
   return <>
     <If when={androidNative && props.keepAwake && player.playing()}><AwakeView class="absolute size-px pointer-events-none" /></If>
-    <If when={!props.hideBar && !props.expanded}><MiniPlayer player={player} lift={props.miniLift} onOpen={() => props.setExpanded(true)} /></If>
-    <If when={props.expanded && !!player.current()}>
-      <NowPlayingPage player={player} onClose={() => props.setExpanded(false)} onCoveredChange={props.setCovered} />
+    <MiniPlayer player={player} lift={props.miniLift} hidden={props.hideBar || props.expanded} onOpen={() => props.setExpanded(true)} />
+    <If when={everOpened() && !!player.current()}>
+      <NowPlayingPage open={props.expanded} player={player} onClose={() => props.setExpanded(false)} onCoveredChange={props.setCovered} />
     </If>
     <PlaybackQueue player={player} />
   </>;

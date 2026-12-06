@@ -21,14 +21,17 @@ export function BufferingIcon(props: { large?: boolean; tint?: string }) {
 }
 
 /** The artwork and text open the full player independently of the three controls. */
-export function MiniPlayer(props: { player: MobilePlayback; lift?: AnimatedNode; onOpen: () => void }) {
+export function MiniPlayer(props: { player: MobilePlayback; lift?: AnimatedNode; hidden?: boolean; onOpen: () => void }) {
   const { current, playing, buffering, core, command, queueOpen } = props.player;
   return <If when={!!current()}>
     <View class="absolute left-(--mobile-page-inset) right-(--mobile-page-inset) h-(--mobile-mini-height) rounded-full flex-row items-center pl-(--mobile-mini-inset-left) pr-(--mobile-mini-inset-right) gap-(--mobile-card-gap)"
+      accessibilityElementsHidden={!!props.hidden}
       style={{
         ...glassSurface(),
         bottom: 10,
         marginBottom: "env(safe-area-inset-bottom)",
+        visibility: props.hidden ? "hidden" : "visible",
+        pointerEvents: props.hidden ? "none" : "auto",
         ...(props.lift ? { transform: [{ translateY: props.lift }] } : undefined),
       }}>
       <Button accessibilityLabel="打开正在播放" onPress={props.onOpen}
@@ -42,7 +45,7 @@ export function MiniPlayer(props: { player: MobilePlayback; lift?: AnimatedNode;
       <View class="flex-row items-center gap-(--mobile-mini-control-gap)">
         <Button class={control} hitSlop={hitInset()} accessibilityLabel={playing() || buffering() ? "暂停" : "播放"}
           onPress={() => void command(core.player.toggle())}>
-          <View class="absolute size-(--mobile-mini-ring) pointer-events-none"><ProgressRing diameter={token("mobile-mini-ring")}
+          <View class="absolute size-(--mobile-mini-ring) pointer-events-none"><ProgressRing active={!props.hidden} diameter={token("mobile-mini-ring")}
             lineWidth={token("mobile-mini-ring-width")} trackColor={token("border")} progressColor={props.player.accent()?.primary ?? token("primary")} /></View>
           <If when={buffering()}><BufferingIcon /></If>
           <If when={!buffering()}><Icon name={playing() ? "pause" : "play"} class="size-(--mobile-mini-icon-size)" /></If>

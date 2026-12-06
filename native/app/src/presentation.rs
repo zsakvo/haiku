@@ -238,7 +238,7 @@ pub(crate) fn initialize(bridge: Rc<CoreBridge>, library: Library) {
                 if let Some((key, cover)) = direct {
                     found = true;
                     if shown.as_ref() != Some(&key) {
-                        let _ = prefetch_image(cover.uri.clone()).await;
+                        prefetch_cover(&cover).await;
                         if !show(key.clone(), cover) {
                             return;
                         }
@@ -248,7 +248,7 @@ pub(crate) fn initialize(bridge: Rc<CoreBridge>, library: Library) {
                 // A source may still provide larger artwork through track.cover.
                 if let Some((key, cover)) = prepared_cover(weak.clone(), track).await {
                     if shown.as_ref() != Some(&key) {
-                        let _ = prefetch_image(cover.uri.clone()).await;
+                        prefetch_cover(&cover).await;
                         show(key, cover);
                     }
                     return;
@@ -312,7 +312,7 @@ pub(crate) fn initialize(bridge: Rc<CoreBridge>, library: Library) {
                     prepared_cover(weak.clone(), track).await,
                 ] {
                     let Some((key, cover)) = cover else { continue };
-                    let _ = prefetch_image(cover.uri.clone()).await;
+                    prefetch_cover(&cover).await;
                     let Some(p) = weak.upgrade() else { return };
                     p.remember(key.clone(), cover.clone());
                     p.associate(&identity, key, &cover.theme);
@@ -321,6 +321,19 @@ pub(crate) fn initialize(bridge: Rc<CoreBridge>, library: Library) {
         });
     });
 }
+async fn prefetch_cover(cover: &Cover) {
+    let textures = &cover.theme.textures;
+    let _ = futures::join!(
+        prefetch_image(cover.uri.clone()),
+        prefetch_image(textures.top.clone()),
+        prefetch_image(textures.middle.clone()),
+        prefetch_image(textures.bottom.clone()),
+        prefetch_image(textures.lyrics.clone()),
+        prefetch_image(textures.top_fade.clone()),
+        prefetch_image(textures.bottom_fade.clone()),
+    );
+}
+
 // Current and next share the same bounded decoded cache, keyed by source + final URL.
 async fn prepared_cover(
     weak: std::rc::Weak<Presentation>,

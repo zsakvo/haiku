@@ -13,6 +13,8 @@ use std::sync::Arc;
 /// Rows per segment texture. Stretched over a segment, a 512-row ramp moves less than one 8-bit
 /// step per texel, and triangular per-row dither prevents contour banding on OLED screens.
 const TEXTURE_ROWS: u32 = 512;
+/// Rows per cover dissolve fade overlay.
+const FADE_ROWS: u32 = 128;
 /// Columns per texture. Every column of a row holds the same value, so stretching to the page
 /// width cannot turn the dither into vertical stripes.
 const TEXTURE_COLUMNS: u32 = 4;
@@ -32,6 +34,10 @@ pub(crate) struct CoverTextures {
     pub(crate) bottom: String,
     /// Full-height atmospheric wash for the lyrics page.
     pub(crate) lyrics: String,
+    /// Pre-dithered smootherstep alpha overlays matching `cover_top` and `cover_bottom` so the
+    /// cover dissolves into the backdrop without `mask-image` offscreen/CPU readback passes.
+    pub(crate) top_fade: String,
+    pub(crate) bottom_fade: String,
     /// Exact edge stops held behind the cover's top/bottom dissolve zones.
     pub(crate) cover_top: RgbaColor,
     pub(crate) cover_bottom: RgbaColor,
@@ -50,6 +56,8 @@ impl CoverTextures {
             bottom: ramp_texture(ramp.cover_bottom, ramp.bottom, ease_bottom),
             // Pure perceptual OKLab linear progression gives the softest full-screen lyrics wash.
             lyrics: ramp_texture(lyrics_top, lyrics_bottom, |t| t),
+            top_fade: fade_texture(ramp.cover_top, true),
+            bottom_fade: fade_texture(ramp.cover_bottom, false),
             cover_top: ramp.cover_top,
             cover_bottom: ramp.cover_bottom,
             lyrics_top,
@@ -107,37 +115,44 @@ fn tpdf_dither(row: u32) -> f32 {
     (a - b) * 0.75
 }
 
+/// A C2-continuous quintic smootherstep alpha fade of a solid edge color as a PNG data URL.
+fn fade_texture(color: RgbaColor, from_opaque: bool) -> String {
+    let texture = RgbaImage::from_fn(TEXTURE_COLUMNS, FADE_ROWS, |_, row| {
+        let u = row as f32 / (FADE_ROWS - 1) as f32;
+        let alpha = if from_opaque {
+            1.0 - smootherstep(u)
+        } else {
+            smootherstep(u)
+        };
+        let a = if row == 0 {
+            if from_opaque { 255 } else { 0 }
+        } else if row == FADE_ROWS - 1 {
+            if from_opaque { 0 } else { 255 }
+        } else {
+            (alpha * 255.0 + tpdf_dither(row)).round().clamp(0., 255.) as u8
+        };
+        image::Rgba([color.r, color.g, color.b, a])
+    });
+    let mut bytes = Vec::new();
+    PngEncoder::new(&mut bytes)
+        .write_image(
+            &texture,
+            texture.width(),
+            texture.height(),
+            image::ExtendedColorType::Rgba8,
+        )
+        .expect("writing an in-memory RGBA fade texture");
+    format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    )
+}
+
 /// C2-continuous quintic smootherstep (`6u^5 - 15u^4 + 10u^3`): both first and second
-/// derivatives vanish at 0 and 1, eliminating sharp edges and Mach-band halos on the cover mask.
+/// derivatives vanish at 0 and 1, eliminating sharp edges and Mach-band halos on the cover fade.
 fn smootherstep(u: f32) -> f32 {
     let u = u.clamp(0.0, 1.0);
     u * u * u * (u * (u * 6.0 - 15.0) + 10.0)
-}
-
-fn cover_dissolve_mask() -> Vec<ColorStop> {
-    const SAMPLES: usize = 8;
-    let mut stops = Vec::with_capacity((SAMPLES + 1) * 2);
-    let stop = |pos: f32, alpha: f32| {
-        ColorStop::from((
-            Hsla::from(Rgba {
-                r: 0.0,
-                g: 0.0,
-                b: 0.0,
-                a: alpha,
-            }),
-            percentage(pos),
-        ))
-    };
-    for i in 0..=SAMPLES {
-        let u = i as f32 / SAMPLES as f32;
-        stops.push(stop(u * TOP_FADE, smootherstep(u)));
-    }
-    let bot_start = 1.0 - BOTTOM_FADE;
-    for i in 0..=SAMPLES {
-        let u = i as f32 / SAMPLES as f32;
-        stops.push(stop(bot_start + u * BOTTOM_FADE, smootherstep(1.0 - u)));
-    }
-    stops
 }
 
 fn adaptive(color: RgbaColor, alpha: f32) -> AdaptiveColor {
@@ -184,7 +199,8 @@ pub fn NowPlayingBackdrop(props: NowPlayingBackdropProps) -> impl IntoElement {
     let textures = crate::presentation::get()
         .expect("Core.open before NowPlayingBackdrop")
         .textures;
-    let bounds = signal((0_f32, 0_f32));
+    let initial = window();
+    let bounds = signal((initial.width.0, initial.height.0));
     let geometry = computed(move || {
         let (width, height) = bounds.get();
         let aspect = textures.with(|t| t.as_ref().map_or(1., |t| t.aspect));
@@ -302,7 +318,8 @@ pub fn NowPlayingBackdrop(props: NowPlayingBackdropProps) -> impl IntoElement {
 pub fn NowPlayingArtwork(props: NowPlayingArtworkProps) -> impl IntoElement {
     let p = crate::presentation::get().expect("Core.open before NowPlayingArtwork");
     let (textures, artwork) = (p.textures, p.artwork);
-    let bounds = signal((0_f32, 0_f32));
+    let initial = window();
+    let bounds = signal((initial.width.0, initial.height.0));
     let geometry = computed(move || {
         let (width, height) = bounds.get();
         let aspect = textures.with(|t| t.as_ref().map_or(1., |t| t.aspect));
@@ -317,20 +334,46 @@ pub fn NowPlayingArtwork(props: NowPlayingArtworkProps) -> impl IntoElement {
         .child(when(
             move || textures.with(Option::is_some),
             move || {
-                // `MaskImage` is a View-only style property in NSH, so the dissolve mask wraps the
-                // cover image in a dedicated container view rather than attaching to `image(...)`.
+                // Dissolve the cover's top and bottom edges using pre-dithered RGBA overlays of
+                // `cover_top` and `cover_bottom` instead of CSS `mask-image`, avoiding offscreen
+                // saveLayer / HarmonyOS Scene CPU readbacks during the open animation.
                 view()
                     .absolute()
                     .w_full()
                     .top(move || px(geometry.get().1))
                     .h(move || px(geometry.get().0))
                     .overflow_hidden()
-                    .mask_linear(deg(180.0), cover_dissolve_mask())
                     .child(
                         image(move || artwork.get())
                             .label("专辑封面")
                             .size_full()
                             .object_fit(ResizeMode::Cover),
+                    )
+                    .child(
+                        image(move || {
+                            textures.with(|t| {
+                                t.as_ref().map(|t| t.top_fade.clone()).unwrap_or_default()
+                            })
+                        })
+                        .absolute()
+                        .top_0()
+                        .w_full()
+                        .h(move || px(geometry.get().0 * TOP_FADE + 1.))
+                        .object_fit(ResizeMode::Stretch),
+                    )
+                    .child(
+                        image(move || {
+                            textures.with(|t| {
+                                t.as_ref()
+                                    .map(|t| t.bottom_fade.clone())
+                                    .unwrap_or_default()
+                            })
+                        })
+                        .absolute()
+                        .bottom_0()
+                        .w_full()
+                        .h(move || px(geometry.get().0 * BOTTOM_FADE + 1.))
+                        .object_fit(ResizeMode::Stretch),
                     )
             },
         ))
